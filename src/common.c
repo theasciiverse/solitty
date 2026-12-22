@@ -31,5 +31,5 @@ void tty_solitaire_generic_error(int err, char *file, int line) {
            file,
            line - 1);
   fprintf(stderr, "%s\n", message);
-  exit(errno);
+  exit(err);
 }
