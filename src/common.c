@@ -21,13 +21,13 @@ void update_board_offsets(void) {
   g_y_offset = (lines > MIN_TERM_LINES) ? (lines - MIN_TERM_LINES) / 2 : 0;
 }
 
-void tty_solitaire_generic_error(int errno, char *file, int line) {
+void tty_solitaire_generic_error(int err, char *file, int line) {
   char message[TTY_SOLITAIRE_BUFSIZ];
   snprintf(message,
            TTY_SOLITAIRE_BUFSIZ,
            "%s: %s (%s:%d)",
            program_name,
-           strerror(errno),
+           strerror(err),
            file,
            line - 1);
   fprintf(stderr, "%s\n", message);

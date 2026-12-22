@@ -57,6 +57,11 @@ static void handle_termination(int sig) {
 }
 
 static void install_signal_handlers(void) {
+#ifdef _WIN32
+  /* Asciiverse: Windows has no sigaction(), SIGHUP or SIGQUIT */
+  signal(SIGINT, handle_termination);
+  signal(SIGTERM, handle_termination);
+#else
   struct sigaction action;
 
   action.sa_handler = handle_termination;
@@ -66,6 +71,7 @@ static void install_signal_handlers(void) {
   sigaction(SIGTERM, &action, NULL);
   sigaction(SIGHUP, &action, NULL);
   sigaction(SIGQUIT, &action, NULL);
+#endif
 }
 
 int main(int argc, char *argv[]) {
@@ -117,7 +123,9 @@ int main(int argc, char *argv[]) {
   start_color();
   mouse_init();
   curs_set(FALSE);
+#ifndef PDCURSES /* Asciiverse: PDCurses gets Esc as a key, with no delay */
   set_escdelay(0);
+#endif
   install_signal_handlers();
   if (no_background_color) {
     use_default_colors();

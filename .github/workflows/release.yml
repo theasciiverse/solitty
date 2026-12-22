@@ -6,8 +6,10 @@
 # On the pattern of nInvaders'. Linux builds run in Alpine and link ncurses
 # statically, so the binaries carry the -musl triple av looks for first and
 # need no libncurses on the player's machine. macOS links the system
-# ncurses. No Windows build: solitty is written for ncurses. The flags go in
-# through the environment, so the Makefile's own CFLAGS and LDFLAGS are kept.
+# ncurses. Windows x64 and ARM64: in MSYS2 with clang against PDCurses in
+# the Windows console (asciiverse/win-pdcurses.sh, asciiverse/win/ncurses.h),
+# linked statically, solitty-<target>.zip. The flags go in through the
+# environment, so the Makefile's own CFLAGS and LDFLAGS are kept.
 
 name: release
 
@@ -68,7 +70,9 @@ jobs:
         include:
           - { target: x86_64-apple-darwin, arch: x86_64 }
           - { target: aarch64-apple-darwin, arch: arm64 }
-    runs-on: macos-15
+    # Intel runner for both: the arm64 ones were often not available,
+    # and -arch builds either architecture there
+    runs-on: macos-15-intel
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -94,8 +98,56 @@ jobs:
           name: ${{ matrix.target }}
           path: dist/*
 
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-gnu, runner: windows-2025, sys: UCRT64, pkg: mingw-w64-ucrt-x86_64 }
+          - { target: aarch64-pc-windows-gnu, runner: windows-11-arm, sys: CLANGARM64, pkg: mingw-w64-clang-aarch64 }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      # the checkout keeps LF line endings
+      - run: git config --global core.autocrlf false
+        shell: pwsh
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.sys }}
+          update: false
+          install: git make zip ${{ matrix.pkg }}-clang
+
+      - name: Build
+        run: |
+          CC=clang sh asciiverse/win-pdcurses.sh
+          pdc=$(cygpath -m "$PWD/build/pdcurses"); win=$(cygpath -m "$PWD/asciiverse/win")
+          make clean
+          # PDC_NCMOUSE: ncurses' getmouse(); NCURSES_LDFLAGS: PDCurses for -lncursesw
+          CC=clang CFLAGS="-O2 -DPDC_WIDE -DPDC_FORCE_UTF8 -DPDC_NCMOUSE -I$pdc -I$win" \
+            NCURSES_LDFLAGS="$pdc/pdcurses.a" LDFLAGS=-static make solitty
+          strip solitty.exe
+          objdump -p solitty.exe | sed -n 's/^[[:space:]]*DLL Name: /  /p'
+
+      - name: Package
+        run: |
+          mkdir -p stage dist
+          cp solitty.exe README LICENSE stage/
+          (cd stage && zip -q "../dist/solitty-${{ matrix.target }}.zip" *)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/*
+
   release:
-    needs: [linux, macos]
+    needs: [linux, macos, windows]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
